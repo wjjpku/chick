@@ -9,6 +9,7 @@ import {
   type StickerRigidBody,
 } from '@/lib/sticker-physics';
 import { LEVEL_RADII, MASCOTS } from '@/lib/game-content';
+import { GameAudio } from '@/lib/game-audio';
 import { readBestScore, recordBestScore, type ScoreStorage } from '@/lib/score-record';
 
 const WORLD_W = 640;
@@ -119,6 +120,7 @@ function GameCanvas({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const gameRef = useRef<GameState>(makeInitialState());
   const physicsRef = useRef<StickerPhysicsWorld | null>(null);
+  const audioRef = useRef<GameAudio | null>(null);
   const assetsReadyRef = useRef(false);
   const [loadingAssets, setLoadingAssets] = useState(true);
 
@@ -144,6 +146,11 @@ function GameCanvas({
   const recordBest = useCallback((game: GameState) => {
     game.best = recordBestScore(getScoreStorage(), game.best, game.score);
     return game.best;
+  }, []);
+
+  const unlockAudio = useCallback(() => {
+    if (!audioRef.current) audioRef.current = new GameAudio();
+    audioRef.current.unlock();
   }, []);
 
   const reset = useCallback(() => {
@@ -175,6 +182,7 @@ function GameCanvas({
     const game = gameRef.current;
     const physics = physicsRef.current;
     if (!physics || !game.canLaunch || game.gameOver || game.paused) return;
+    unlockAudio();
     const level = game.currentLevel;
     game.dropX = clampDropX(game, game.dropX);
     const mascot = game.order[level];
@@ -194,7 +202,7 @@ function GameCanvas({
     game.canLaunch = false;
     game.cooldown = .48;
     syncUi();
-  }, [clampDropX, syncUi]);
+  }, [clampDropX, syncUi, unlockAudio]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -382,6 +390,7 @@ function GameCanvas({
       game.lastMergeAt = game.time;
       game.score += Math.round(18 * 2 ** level * (1 + Math.min(4, game.combo - 1) * .25));
       recordBest(game);
+      audioRef.current?.playMerge(level, game.combo);
       if (level === MASCOTS.length - 1 && !game.emperorCelebrated) {
         game.emperorCelebrated = true;
         game.emperorDialog = true;
@@ -620,6 +629,8 @@ function GameCanvas({
       resizeObserver.disconnect();
       physicsRef.current?.destroy();
       physicsRef.current = null;
+      audioRef.current?.dispose();
+      audioRef.current = null;
     };
   }, [clampDropX, recordBest, syncUi]);
 
