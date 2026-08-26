@@ -1,0 +1,293 @@
+:root {
+  --ink: #173b3a;
+  --muted: #6c8a84;
+  --leaf: #2f9a7e;
+  --leaf-dark: #23755f;
+}
+
+* { box-sizing: border-box; }
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+body {
+  background: #eaf8ef;
+  color: var(--ink);
+  font-family: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+button { font: inherit; }
+
+.site-shell {
+  width: 100%;
+  height: 100svh;
+  display: grid;
+  grid-template-rows: 86px minmax(0, 1fr);
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 18% 20%, rgba(255,255,255,.96) 0 7%, transparent 31%),
+    radial-gradient(circle at 84% 72%, rgba(255,226,132,.33) 0 8%, transparent 30%),
+    linear-gradient(135deg, #dff5ff 0%, #edf9e4 52%, #fff4c9 100%);
+}
+
+.topbar {
+  z-index: 2;
+  width: min(820px, 100%);
+  height: 86px;
+  margin: 0 auto;
+  padding: 8px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.brand-lockup {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.brand-mark {
+  width: 54px;
+  height: 54px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(46, 135, 112, .18);
+  border-radius: 17px;
+  background: rgba(255,255,255,.72);
+  box-shadow: 0 8px 24px rgba(46, 135, 112, .12);
+}
+
+.brand-mark img {
+  display: block;
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+}
+
+.brand-lockup h1 {
+  margin: 0;
+  overflow: hidden;
+  color: #1e5d50;
+  font-size: 27px;
+  font-weight: 800;
+  letter-spacing: .06em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.score-strip {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.score-strip > div {
+  min-width: 94px;
+  height: 54px;
+  padding: 8px 14px;
+  display: grid;
+  align-content: center;
+  border: 1px solid rgba(46, 135, 112, .15);
+  border-radius: 16px;
+  background: rgba(255,255,255,.62);
+  box-shadow: 0 8px 26px rgba(54, 120, 101, .08);
+}
+
+.score-strip span {
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1;
+}
+
+.score-strip strong {
+  margin-top: 5px;
+  color: var(--leaf-dark);
+  font: 750 18px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.play-stage {
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  padding: 4px 12px 14px;
+}
+
+.canvas-shell {
+  position: relative;
+  width: min(640px, calc(100vw - 24px), calc((100svh - 104px) * .888889));
+  aspect-ratio: 640 / 720;
+  overflow: hidden;
+  border: 1px solid rgba(43, 135, 111, .23);
+  border-radius: 24px;
+  background: rgba(255,255,255,.55);
+  box-shadow:
+    0 24px 70px rgba(54, 113, 99, .16),
+    0 4px 14px rgba(54, 113, 99, .08),
+    inset 0 1px 0 rgba(255,255,255,.9);
+}
+
+.game-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.canvas-loading {
+  position: absolute;
+  z-index: 2;
+  top: 13.35%;
+  left: 50%;
+  width: 8%;
+  min-width: 38px;
+  max-width: 52px;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255,253,176,.94), rgba(255,235,123,.18) 68%, transparent 72%);
+  box-shadow: 0 0 25px rgba(255,241,140,.72);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.canvas-loading img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.canvas-reset {
+  position: absolute;
+  z-index: 3;
+  top: 14px;
+  right: 14px;
+  width: 38px;
+  height: 38px;
+  border: 1px solid rgba(35, 117, 95, .22);
+  border-radius: 50%;
+  background: rgba(255,255,255,.82);
+  color: var(--leaf-dark);
+  box-shadow: 0 6px 18px rgba(43, 117, 98, .12);
+  cursor: pointer;
+  transition: transform .2s ease, background .2s ease;
+}
+
+.canvas-reset:hover {
+  transform: rotate(-35deg);
+  background: #fff;
+}
+
+.gameover {
+  position: fixed;
+  z-index: 20;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(31, 74, 67, .28);
+  backdrop-filter: blur(12px);
+}
+
+.gameover-card {
+  min-width: min(330px, 80vw);
+  padding: 30px 36px 34px;
+  border: 1px solid rgba(43, 135, 111, .22);
+  border-radius: 24px;
+  background: rgba(255,255,255,.96);
+  box-shadow: 0 28px 90px rgba(36, 91, 78, .22);
+  text-align: center;
+}
+
+.gameover-mascot {
+  display: block;
+  width: 112px;
+  height: 112px;
+  margin: 0 auto 18px;
+  object-fit: contain;
+}
+
+.gameover-card p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.gameover-score {
+  display: block;
+  margin-top: 9px;
+  color: var(--leaf-dark);
+  font: 800 48px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.gameover-card button {
+  width: 100%;
+  height: 46px;
+  margin-top: 24px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--leaf);
+  color: #fff;
+  cursor: pointer;
+  font-weight: 750;
+}
+
+@media (max-width: 620px) {
+  .site-shell { grid-template-rows: 68px minmax(0, 1fr); }
+
+  .topbar {
+    height: 68px;
+    padding: 6px max(9px, env(safe-area-inset-right)) 6px max(9px, env(safe-area-inset-left));
+    gap: 8px;
+  }
+
+  .brand-lockup { gap: 7px; }
+  .brand-mark { width: 44px; height: 44px; border-radius: 14px; }
+  .brand-mark img { width: 40px; height: 40px; }
+  .brand-lockup h1 { font-size: 19px; letter-spacing: .03em; }
+  .score-strip { gap: 4px; }
+
+  .score-strip > div {
+    min-width: 58px;
+    height: 44px;
+    padding: 6px 8px;
+    border-radius: 12px;
+  }
+
+  .score-strip span { font-size: 8px; }
+  .score-strip strong { margin-top: 4px; font-size: 14px; }
+
+  .play-stage {
+    padding: 2px max(6px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
+  }
+
+  .canvas-shell {
+    width: min(calc(100vw - 12px), calc((100svh - 76px) * .888889));
+    border-radius: 17px;
+  }
+
+  .canvas-reset { top: 9px; right: 9px; width: 34px; height: 34px; }
+}
+
+@media (max-width: 390px) {
+  .brand-lockup h1 { font-size: 17px; }
+  .score-strip > div { min-width: 52px; padding-inline: 6px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: .01ms !important; }
+}
