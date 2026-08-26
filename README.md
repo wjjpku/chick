@@ -9,4 +9,4 @@ npm ci
 npm run dev
 ```
 
-提交到 `main` 会运行物理回归测试、构建静态站点，并发布到 GitHub Pages。
+Vercel 会在 `main` 更新时运行物理回归、构建静态站点并发布。
