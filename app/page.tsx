@@ -45,6 +45,9 @@ type GameState = {
   dropX: number;
   danger: number;
   gameOver: boolean;
+  paused: boolean;
+  emperorDialog: boolean;
+  emperorCelebrated: boolean;
   lastMergeAt: number;
   combo: number;
   shake: number;
@@ -56,10 +59,11 @@ type UiState = {
   best: number;
   highestMascot: number;
   gameOver: boolean;
+  emperorDialog: boolean;
 };
 
 const defaultUi: UiState = {
-  score: 0, best: 0, highestMascot: 0, gameOver: false,
+  score: 0, best: 0, highestMascot: 0, gameOver: false, emperorDialog: false,
 };
 
 function clamp(value: number, min: number, max: number) {
@@ -88,7 +92,8 @@ function makeInitialState(assetsReady = false, best = typeof window === 'undefin
   return {
     bodies: [], sparks: [], bursts: [], order, score: 0, best, currentLevel: 0, highest: 0,
     time: 0, cooldown: 0, canLaunch: assetsReady, dropX: CX,
-    danger: 0, gameOver: false, lastMergeAt: -10, combo: 0, shake: 0, assetsReady,
+    danger: 0, gameOver: false, paused: false, emperorDialog: false, emperorCelebrated: false,
+    lastMergeAt: -10, combo: 0, shake: 0, assetsReady,
   };
 }
 
@@ -105,9 +110,11 @@ function addSparks(game: GameState, x: number, y: number, color: string, count: 
 function GameCanvas({
   onUi,
   onRestartReady,
+  onEmperorContinueReady,
 }: {
   onUi: (ui: UiState) => void;
   onRestartReady: (restart: () => void) => void;
+  onEmperorContinueReady: (continueGame: () => void) => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const gameRef = useRef<GameState>(makeInitialState());
@@ -130,6 +137,7 @@ function GameCanvas({
       best: game.best,
       highestMascot: game.order[game.highest],
       gameOver: game.gameOver,
+      emperorDialog: game.emperorDialog,
     });
   }, [onUi]);
 
@@ -150,10 +158,23 @@ function GameCanvas({
     onRestartReady(reset);
   }, [onRestartReady, reset]);
 
+  const continueAfterEmperor = useCallback(() => {
+    const game = gameRef.current;
+    if (!game.emperorDialog || game.gameOver) return;
+    game.emperorDialog = false;
+    game.paused = false;
+    game.canLaunch = game.cooldown <= 0;
+    syncUi();
+  }, [syncUi]);
+
+  useEffect(() => {
+    onEmperorContinueReady(continueAfterEmperor);
+  }, [continueAfterEmperor, onEmperorContinueReady]);
+
   const launch = useCallback(() => {
     const game = gameRef.current;
     const physics = physicsRef.current;
-    if (!physics || !game.canLaunch || game.gameOver) return;
+    if (!physics || !game.canLaunch || game.gameOver || game.paused) return;
     const level = game.currentLevel;
     game.dropX = clampDropX(game, game.dropX);
     const mascot = game.order[level];
@@ -307,6 +328,8 @@ function GameCanvas({
     const finishGame = (game: GameState) => {
       if (game.gameOver) return;
       game.gameOver = true;
+      game.paused = false;
+      game.emperorDialog = false;
       game.canLaunch = false;
       game.shake = 10;
       addSparks(game, CX, DANGER_LINE_Y, '#ff4c60', 52);
@@ -359,6 +382,12 @@ function GameCanvas({
       game.lastMergeAt = game.time;
       game.score += Math.round(18 * 2 ** level * (1 + Math.min(4, game.combo - 1) * .25));
       recordBest(game);
+      if (level === MASCOTS.length - 1 && !game.emperorCelebrated) {
+        game.emperorCelebrated = true;
+        game.emperorDialog = true;
+        game.paused = true;
+        game.canLaunch = false;
+      }
       const accent = MASCOTS[game.order[level]].accent;
       game.shake = Math.min(12, 4.5 + level * .72 + Math.min(3, game.combo - 1) * .7);
       game.bursts.push({ x, y, life: .42, maxLife: .42, color: accent, level });
@@ -368,7 +397,8 @@ function GameCanvas({
 
     const step = (dt: number) => {
       const game = gameRef.current;
-      if (game.gameOver) {
+      if (game.gameOver || game.paused) {
+        if (game.paused) return;
         for (const spark of game.sparks) {
           spark.life -= dt;
           spark.x += spark.vx * dt;
@@ -395,8 +425,11 @@ function GameCanvas({
         physics.removeSticker(first);
         physics.removeSticker(second);
         mergeBodies(game, first, second);
+        if (game.paused) break;
       }
       game.bodies = physics.stickers;
+
+      if (game.paused) return;
 
       const launchBlocked = game.bodies.some((body) => body.age > 1.2 && body.y < DANGER_LINE_Y && body.speed < 85);
       game.danger = launchBlocked ? Math.min(1, game.danger + dt / 1.2) : Math.max(0, game.danger - dt * 2.4);
@@ -593,6 +626,10 @@ function GameCanvas({
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const game = gameRef.current;
+      if (game.paused) {
+        if (event.key.toLowerCase() === 'r') reset();
+        return;
+      }
       if (event.key === 'ArrowLeft') {
         game.dropX = clampDropX(game, game.dropX - 14);
         event.preventDefault();
@@ -615,13 +652,13 @@ function GameCanvas({
 
   const handlePointerMove = (event: PointerEvent<HTMLCanvasElement>) => {
     const game = gameRef.current;
-    if (game.gameOver) return;
+    if (game.gameOver || game.paused) return;
     game.dropX = clampDropX(game, worldX(event));
   };
 
   const handlePointerDown = (event: PointerEvent<HTMLCanvasElement>) => {
     const game = gameRef.current;
-    if (game.gameOver) return;
+    if (game.gameOver || game.paused) return;
     game.dropX = clampDropX(game, worldX(event));
     launch();
   };
@@ -649,14 +686,19 @@ function GameCanvas({
 export default function Home() {
   const [ui, setUi] = useState<UiState>(defaultUi);
   const restartRef = useRef<() => void>(() => {});
+  const emperorContinueRef = useRef<() => void>(() => {});
   const onUi = useCallback((next: UiState) => setUi((previous) => (
     previous.score === next.score && previous.best === next.best
       && previous.highestMascot === next.highestMascot
       && previous.gameOver === next.gameOver
+      && previous.emperorDialog === next.emperorDialog
       ? previous : next
   )), []);
   const onRestartReady = useCallback((restart: () => void) => {
     restartRef.current = restart;
+  }, []);
+  const onEmperorContinueReady = useCallback((continueGame: () => void) => {
+    emperorContinueRef.current = continueGame;
   }, []);
   return (
     <main className="site-shell">
@@ -672,7 +714,11 @@ export default function Home() {
       </header>
 
       <section className="play-stage">
-        <GameCanvas onUi={onUi} onRestartReady={onRestartReady} />
+        <GameCanvas
+          onUi={onUi}
+          onRestartReady={onRestartReady}
+          onEmperorContinueReady={onEmperorContinueReady}
+        />
       </section>
 
       {ui.gameOver && (
@@ -682,6 +728,18 @@ export default function Home() {
             <p>最终分数：</p>
             <strong className="gameover-score">{ui.score.toLocaleString('zh-CN')}</strong>
             <button type="button" onClick={() => restartRef.current()}>重新开始</button>
+          </div>
+        </div>
+      )}
+      {ui.emperorDialog && !ui.gameOver && (
+        <div className="gameover emperor-easter-egg" role="dialog" aria-modal="true" aria-label="数学皇帝彩蛋">
+          <div className="gameover-card">
+            <img className="gameover-mascot" src={MASCOTS[10].src} alt="" />
+            <p className="emperor-message">好了，不要再討論這件事了，花點時間去研究有趣的數學問題吧</p>
+            <div className="dialog-actions">
+              <button type="button" onClick={() => emperorContinueRef.current()}>继续</button>
+              <button className="secondary-action" type="button" onClick={() => restartRef.current()}>重来</button>
+            </div>
           </div>
         </div>
       )}
