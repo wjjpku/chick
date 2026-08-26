@@ -9,6 +9,7 @@ import {
   type StickerRigidBody,
 } from '@/lib/sticker-physics';
 import { LEVEL_RADII, MASCOTS } from '@/lib/game-content';
+import { readBestScore, recordBestScore, type ScoreStorage } from '@/lib/score-record';
 
 const WORLD_W = 640;
 const WORLD_H = 720;
@@ -70,18 +71,22 @@ function randomSpawnLevel(highestLevel: number) {
   return Math.floor(Math.random() * (maximum + 1));
 }
 
-function readBest() {
+function getScoreStorage(): ScoreStorage | null {
   try {
-    return Math.max(0, Number.parseInt(localStorage.getItem('pku-mascot-orbit-best') || '0', 10) || 0);
+    return localStorage;
   } catch {
-    return 0;
+    return null;
   }
 }
 
-function makeInitialState(assetsReady = false): GameState {
+function readBest() {
+  return readBestScore(getScoreStorage());
+}
+
+function makeInitialState(assetsReady = false, best = typeof window === 'undefined' ? 0 : readBest()): GameState {
   const order = MASCOTS.map((_, index) => index);
   return {
-    bodies: [], sparks: [], bursts: [], order, score: 0, best: typeof window === 'undefined' ? 0 : readBest(), currentLevel: 0, highest: 0,
+    bodies: [], sparks: [], bursts: [], order, score: 0, best, currentLevel: 0, highest: 0,
     time: 0, cooldown: 0, canLaunch: assetsReady, dropX: CX,
     danger: 0, gameOver: false, lastMergeAt: -10, combo: 0, shake: 0, assetsReady,
   };
@@ -97,7 +102,13 @@ function addSparks(game: GameState, x: number, y: number, color: string, count: 
   if (game.sparks.length > 220) game.sparks.splice(0, game.sparks.length - 220);
 }
 
-function GameCanvas({ onUi }: { onUi: (ui: UiState) => void }) {
+function GameCanvas({
+  onUi,
+  onRestartReady,
+}: {
+  onUi: (ui: UiState) => void;
+  onRestartReady: (restart: () => void) => void;
+}) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const gameRef = useRef<GameState>(makeInitialState());
   const physicsRef = useRef<StickerPhysicsWorld | null>(null);
@@ -122,12 +133,22 @@ function GameCanvas({ onUi }: { onUi: (ui: UiState) => void }) {
     });
   }, [onUi]);
 
+  const recordBest = useCallback((game: GameState) => {
+    game.best = recordBestScore(getScoreStorage(), game.best, game.score);
+    return game.best;
+  }, []);
+
   const reset = useCallback(() => {
+    const best = recordBest(gameRef.current);
     physicsRef.current?.reset();
-    gameRef.current = makeInitialState(assetsReadyRef.current);
+    gameRef.current = makeInitialState(assetsReadyRef.current, best);
     if (physicsRef.current) gameRef.current.bodies = physicsRef.current.stickers;
     syncUi();
-  }, [syncUi]);
+  }, [recordBest, syncUi]);
+
+  useEffect(() => {
+    onRestartReady(reset);
+  }, [onRestartReady, reset]);
 
   const launch = useCallback(() => {
     const game = gameRef.current;
@@ -289,10 +310,7 @@ function GameCanvas({ onUi }: { onUi: (ui: UiState) => void }) {
       game.canLaunch = false;
       game.shake = 10;
       addSparks(game, CX, DANGER_LINE_Y, '#ff4c60', 52);
-      if (game.score > game.best) {
-        game.best = game.score;
-        try { localStorage.setItem('pku-mascot-orbit-best', String(game.best)); } catch { /* Local play can continue without storage. */ }
-      }
+      recordBest(game);
       syncUi();
     };
 
@@ -340,7 +358,7 @@ function GameCanvas({ onUi }: { onUi: (ui: UiState) => void }) {
       game.combo = chained ? game.combo + 1 : 1;
       game.lastMergeAt = game.time;
       game.score += Math.round(18 * 2 ** level * (1 + Math.min(4, game.combo - 1) * .25));
-      game.best = Math.max(game.best, game.score);
+      recordBest(game);
       const accent = MASCOTS[game.order[level]].accent;
       game.shake = Math.min(12, 4.5 + level * .72 + Math.min(3, game.combo - 1) * .7);
       game.bursts.push({ x, y, life: .42, maxLife: .42, color: accent, level });
@@ -570,7 +588,7 @@ function GameCanvas({ onUi }: { onUi: (ui: UiState) => void }) {
       physicsRef.current?.destroy();
       physicsRef.current = null;
     };
-  }, [clampDropX, syncUi]);
+  }, [clampDropX, recordBest, syncUi]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -630,12 +648,16 @@ function GameCanvas({ onUi }: { onUi: (ui: UiState) => void }) {
 
 export default function Home() {
   const [ui, setUi] = useState<UiState>(defaultUi);
+  const restartRef = useRef<() => void>(() => {});
   const onUi = useCallback((next: UiState) => setUi((previous) => (
     previous.score === next.score && previous.best === next.best
       && previous.highestMascot === next.highestMascot
       && previous.gameOver === next.gameOver
       ? previous : next
   )), []);
+  const onRestartReady = useCallback((restart: () => void) => {
+    restartRef.current = restart;
+  }, []);
   return (
     <main className="site-shell">
       <header className="topbar">
@@ -650,7 +672,7 @@ export default function Home() {
       </header>
 
       <section className="play-stage">
-        <GameCanvas onUi={onUi} />
+        <GameCanvas onUi={onUi} onRestartReady={onRestartReady} />
       </section>
 
       {ui.gameOver && (
@@ -659,7 +681,7 @@ export default function Home() {
             <img className="gameover-mascot" src={MASCOTS[ui.highestMascot].src} alt="" />
             <p>最终分数：</p>
             <strong className="gameover-score">{ui.score.toLocaleString('zh-CN')}</strong>
-            <button type="button" onClick={() => window.location.reload()}>重新开始</button>
+            <button type="button" onClick={() => restartRef.current()}>重新开始</button>
           </div>
         </div>
       )}

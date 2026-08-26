@@ -11,7 +11,7 @@
     "build:static": "vite build --config vite.static.config.ts",
     "start": "vinext start",
     "lint": "eslint . --ignore-pattern dist --ignore-pattern static-dist --ignore-pattern .next",
-    "test:physics": "node --experimental-strip-types --test lib/sticker-physics.test.mjs lib/sticker-assets.test.mjs",
+    "test:physics": "node --experimental-strip-types --test lib/sticker-physics.test.mjs lib/sticker-assets.test.mjs lib/score-record.test.mjs",
     "generate:collisions": "node scripts/generate-sticker-collisions.mjs lib/sticker-collisions.ts"
   },
   "dependencies": {
